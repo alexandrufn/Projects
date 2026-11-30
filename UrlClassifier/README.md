@@ -8,7 +8,7 @@ Desktop app (Python + tkinter, **no extra dependencies**) that takes many URLs a
 Double-click `run.bat`, or `python app.py`. Python 3.10+.
 
 1. Paste URLs (one per line) or use **Load file…**. Defanged input (`hxxp://evil[.]com`) works.
-2. Press **Analyze**. Results stream into the table as they finish; click a row for the full signal list.
+2. Press **Analyze**. Results stream into the table as they finish. The **Top signal** column shows the strongest finding plus a two-line plain-language explanation of why it matters (texts live in `explain.py`); click a row for every signal, each with its own explanation.
 3. **Export CSV…** saves everything. Right-click a row to copy the URL defanged.
 
 Optional: **Update feeds** downloads the OpenPhish and URLhaus blocklists into `data/feeds/` for exact-URL matching.

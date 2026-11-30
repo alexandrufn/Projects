@@ -4,12 +4,15 @@ import csv
 import os
 import queue
 import threading
+import textwrap
 import tkinter as tk
+import tkinter.font as tkfont
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 from urllib.parse import quote, urlsplit
 
 import analyzer
+import explain
 
 BG, PANEL, FG, MUTED, ACCENT = "#14182a", "#1d2238", "#e8ebf7", "#8e95b5", "#4f8cff"
 COLORS = {"clean": "#3fae5a", "suspicious": "#f0a524", "phishing": "#e8453c", "malware": "#b44bd6",
@@ -48,7 +51,7 @@ class App(tk.Tk):
         s.map("TButton", background=[("active", "#2a3150")])
         s.configure("Accent.TButton", background=ACCENT, foreground="white", font=("Segoe UI", 10, "bold"))
         s.map("Accent.TButton", background=[("active", "#6fa0ff"), ("disabled", "#34406b")])
-        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG, rowheight=24, borderwidth=0)
+        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG, rowheight=3 * tkfont.nametofont("TkDefaultFont").metrics("linespace") + 8, borderwidth=0)
         s.configure("Treeview.Heading", background="#262d4a", foreground=FG, relief="flat", font=("Segoe UI", 9, "bold"))
         s.map("Treeview", background=[("selected", "#34406b")])
         s.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL, borderwidth=0)
@@ -77,12 +80,12 @@ class App(tk.Tk):
         ttk.Button(bar, text="Export CSV…", command=self.export).pack(side="left", padx=4)
         ttk.Button(bar, text="Update feeds", command=self.update_feeds).pack(side="left")
 
-        ttk.Label(bar, text="Parallel workers:").pack(side="left", padx=(18, 4))
+        ttk.Label(bar, text="Workers:").pack(side="left", padx=(14, 4))
         self.workers = tk.IntVar(value=24)
         ttk.Spinbox(bar, from_=1, to=64, width=4, textvariable=self.workers).pack(side="left")
         self.opt_fetch, self.opt_rdap = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
-        ttk.Checkbutton(bar, text="Contact URLs to read page text (off = passive)", variable=self.opt_fetch).pack(side="left", padx=(14, 0))
-        ttk.Checkbutton(bar, text="Domain age (RDAP)", variable=self.opt_rdap).pack(side="left", padx=8)
+        ttk.Checkbutton(bar, text="Contact URLs (off = passive)", variable=self.opt_fetch).pack(side="left", padx=(12, 0))
+        ttk.Checkbutton(bar, text="Domain age", variable=self.opt_rdap).pack(side="left", padx=6)
 
         vt = tk.Frame(self, bg=BG)
         vt.pack(fill="x", padx=12, pady=(0, 2))
@@ -110,8 +113,8 @@ class App(tk.Tk):
         tf = tk.Frame(paned, bg=BG)
         cols = ("verdict", "score", "url", "signal", "time")
         self.tree = ttk.Treeview(tf, columns=cols, show="headings", selectmode="browse")
-        for c, w, t in (("verdict", 90, "Verdict"), ("score", 55, "Score"), ("url", 430, "URL"),
-                        ("signal", 380, "Top signal"), ("time", 55, "Sec")):
+        for c, w, t in (("verdict", 90, "Verdict"), ("score", 55, "Score"), ("url", 300, "URL"),
+                        ("signal", 590, "Top signal and why it matters"), ("time", 50, "Sec")):
             self.tree.heading(c, text=t, command=lambda c=c: self.sort_by(c))
             self.tree.column(c, width=w, anchor="w" if c in ("url", "signal") else "center", stretch=c in ("url", "signal"))
         vs = ttk.Scrollbar(tf, command=self.tree.yview)
@@ -260,10 +263,19 @@ class App(tk.Tk):
         top = next((s[2] for s in res["signals"] if s[1] > 0), "")
         if not top:
             top = next((s[2] for s in res["signals"] if s[1] == 0 and ("VirusTotal" in s[2] or res["verdict"] in ("invalid", "unknown"))), "")
+        why = explain.explain(top) if top else explain.CLEAN
         if not top and res["verdict"] == "clean":
             top = "no suspicious signals"
-        self.tree.item(iid, values=(res["verdict"].upper(), res["score"], res["input"], top, res["seconds"]),
+        self.tree.item(iid, values=(res["verdict"].upper(), res["score"], res["input"], self._cell(top, why), res["seconds"]),
                        tags=(res["verdict"],))
+
+    WRAP = 84  # characters per line in the "Top signal" cell
+
+    def _cell(self, top, why):
+        """3-line cell: the top signal, then a 2-line plain-language explanation (full text is in the details pane)."""
+        head = textwrap.shorten(top, width=self.WRAP, placeholder="…") if top else ""
+        body = textwrap.wrap(textwrap.shorten(why, width=2 * self.WRAP - 6, placeholder="…"), width=self.WRAP)
+        return "\n".join([head] + body[:2])
 
     def _drain(self):
         try:
@@ -353,6 +365,8 @@ class App(tk.Tk):
         d.insert("end", "\nSignals:\n")
         for cat, w, text in r["signals"]:
             d.insert("end", "  %+4d  [%s] %s\n" % (w, cat, text))
+            d.insert("end", "\n".join(textwrap.wrap(explain.explain(text), 96, initial_indent="        why: ",
+                                                    subsequent_indent="             ")) + "\n", "muted")
         if not r["signals"]:
             d.insert("end", "  none\n")
         d.insert("end", "\nRight-click for VirusTotal / web-search links for this indicator.\n", "muted")
