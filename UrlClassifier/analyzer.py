@@ -198,7 +198,10 @@ class Feeds:
         out = []
         for fname, url, cat in self.SOURCES:
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "UrlClassifier/1.0"})
+                headers = {"User-Agent": "UrlClassifier/1.0"}
+                if "abuse.ch" in url and os.environ.get("ABUSECH_AUTH_KEY"):
+                    headers["Auth-Key"] = os.environ["ABUSECH_AUTH_KEY"]  # abuse.ch may require a free key
+                req = urllib.request.Request(url, headers=headers)
                 with urllib.request.urlopen(req, timeout=30) as r:
                     data = r.read(30_000_000)
                 tmp = os.path.join(FEED_DIR, fname + ".tmp")
@@ -206,6 +209,12 @@ class Feeds:
                     f.write(data)
                 os.replace(tmp, os.path.join(FEED_DIR, fname))
                 out.append("%s: OK" % fname)
+            except urllib.error.HTTPError as e:
+                hint = " - needs a free abuse.ch Auth-Key in the ABUSECH_AUTH_KEY environment variable" \
+                    if e.code in (401, 403) and "abuse.ch" in url else ""
+                out.append("%s: failed (HTTP %d%s)" % (fname, e.code, hint))
+            except OSError as e:  # URLError, timeouts, read-only folder...
+                out.append("%s: failed (%s - check network/proxy or folder permissions)" % (fname, str(e)[:60]))
             except Exception as e:  # noqa: BLE001 - report any failure to the user
                 out.append("%s: failed (%s)" % (fname, str(e)[:80]))
         self.load()
@@ -607,6 +616,8 @@ def analyze(raw, opts=None):
                     info = fetch(url, opts["timeout"], add, opts.get("allow_private", False))
                 except (OSError, http.client.HTTPException, ValueError):
                     pass
+        if not info and not any("private/internal" in s[2] for s in signals):
+            add("generic", 0, "page could not be fetched (site down, blocked, or this network needs a proxy)")
         if info:
             res["final_url"], res["status"] = info["final_url"], info["status"]
             if info["hops"] >= 3:

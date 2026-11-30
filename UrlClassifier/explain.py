@@ -67,6 +67,7 @@ EXPLANATIONS = (
     ("malformed url", "The address is not built correctly, which is typical of sloppy lures or attempts to confuse parsers."),
     ("well-known legitimate", "This domain is on the built-in list of major trusted services, which lowers the score. A trusted domain can still host a compromised page, so check the exact path."),
     ("body deliberately not read", "The URL looks like a file (program or archive), so the tool did not read the response at all. It judged the address and reputation only."),
+    ("page could not be fetched", "The tool could not read the page: the site may be offline, may block automated visits, or your network may require a proxy. The verdict is based on the address and reputation only, so treat it as less certain."),
     ("not a valid http", "The input could not be understood as a web address or file hash, so nothing was checked."),
     ("file hashes need", "Looking up a file hash requires a VirusTotal API key. Enter one, tick the VirusTotal box and run again."),
     ("analysis error", "Something went wrong while checking this item, so the result is not reliable. Try again or check the item manually."),

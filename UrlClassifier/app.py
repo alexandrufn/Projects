@@ -14,6 +14,7 @@ from urllib.parse import quote, urlsplit
 import analyzer
 import explain
 
+VERSION = "1.0"
 BG, PANEL, FG, MUTED, ACCENT = "#14182a", "#1d2238", "#e8ebf7", "#8e95b5", "#4f8cff"
 COLORS = {"clean": "#3fae5a", "suspicious": "#f0a524", "phishing": "#e8453c", "malware": "#b44bd6",
           "invalid": "#8e95b5", "pending": "#8e95b5", "skipped": "#8e95b5", "unknown": "#8e95b5"}
@@ -22,7 +23,7 @@ COLORS = {"clean": "#3fae5a", "suspicious": "#f0a524", "phishing": "#e8453c", "m
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("URL Classifier - clean / phishing / malware")
+        self.title("URL Classifier %s - clean / phishing / malware" % VERSION)
         self.geometry("1100x760")
         self.minsize(900, 600)
         self.configure(bg=BG)
@@ -30,6 +31,7 @@ class App(tk.Tk):
         self.queue = queue.Queue()          # worker -> GUI messages: ("a", iid, res|None) / ("v", iid, vt_out|None)
         self.vt_queue = queue.Queue()       # GUI -> VirusTotal thread: (iid, kind, target)
         self.vt_on = self.vt_only_bad = False
+        self.contacted = False
         self.vt_quit = threading.Event()
         self.stop_evt = threading.Event()
         self.total = self.done = 0
@@ -83,7 +85,8 @@ class App(tk.Tk):
         ttk.Label(bar, text="Workers:").pack(side="left", padx=(14, 4))
         self.workers = tk.IntVar(value=24)
         ttk.Spinbox(bar, from_=1, to=64, width=4, textvariable=self.workers).pack(side="left")
-        self.opt_fetch, self.opt_rdap = tk.BooleanVar(value=True), tk.BooleanVar(value=True)
+        # Passive by default: contacting a phishing link can register a "click" (per-victim tokens) and reveals your IP.
+        self.opt_fetch, self.opt_rdap = tk.BooleanVar(value=False), tk.BooleanVar(value=True)
         ttk.Checkbutton(bar, text="Contact URLs (off = passive)", variable=self.opt_fetch).pack(side="left", padx=(12, 0))
         ttk.Checkbutton(bar, text="Domain age", variable=self.opt_rdap).pack(side="left", padx=6)
 
@@ -210,6 +213,7 @@ class App(tk.Tk):
             else:
                 items.append((iid, u))
         opts = {"fetch": self.opt_fetch.get(), "rdap": self.opt_rdap.get()}
+        self.contacted = opts["fetch"]
         n = max(1, min(64, int(self.workers.get() or 1)))
         if self.vt_on:
             analyzer.VT_LIMITER.set_rate(max(1, int(self.vt_rpm.get() or 4)))
@@ -326,7 +330,10 @@ class App(tk.Tk):
             self.vt_quit.set()
             self.btn_go.state(["!disabled"])
             self.btn_stop.state(["disabled"])
-            self.status.set("Done: %d item(s) analysed." % len(self.results))
+            msg = "Done: %d item(s) analysed." % len(self.results)
+            if not self.contacted:
+                msg += " Passive mode: the URLs were NOT contacted, so page-content checks were skipped (tick 'Contact URLs' for deeper analysis)."
+            self.status.set(msg)
         else:
             self.after(80, self._drain)
 

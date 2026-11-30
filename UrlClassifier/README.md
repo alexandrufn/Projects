@@ -3,15 +3,42 @@
 Desktop app (Python + tkinter, **no extra dependencies**) that takes many URLs at once and classifies each as
 **clean**, **suspicious**, **phishing** or **malware**, with the evidence behind every verdict.
 
-## Run
+## Quick start
 
-Double-click `run.bat`, or `python app.py`. Python 3.10+.
+**You need:** Windows with [Python 3.10+](https://www.python.org/downloads/) installed (keep the *tcl/tk* option ticked and tick *Add python.exe to PATH*). Nothing else to install.
 
-1. Paste URLs (one per line) or use **Load file…**. Defanged input (`hxxp://evil[.]com`) works.
-2. Press **Analyze**. Results stream into the table as they finish. The **Top signal** column shows the strongest finding plus a two-line plain-language explanation of why it matters (texts live in `explain.py`); click a row for every signal, each with its own explanation.
-3. **Export CSV…** saves everything. Right-click a row to copy the URL defanged.
+1. **Unblock, then extract the zip** (don't run it from inside the zip). Right-click the downloaded zip, *Properties*, tick **Unblock**, OK, then *Extract All*. Skipping this can make Windows show a "protected your PC" warning for `run.bat`.
+2. Double-click **`run.bat`**. If Python is missing or too old, it tells you what to install.
+3. Paste URLs (one per line) or use **Load file…**. Defanged input (`hxxp://evil[.]com`) works. You can also paste file hashes.
+4. Press **Analyze**. Results stream into the table as they finish. The **Top signal** column shows the strongest finding plus a two-line plain-language explanation of why it matters (texts live in `explain.py`); click a row for every signal, each with its own explanation.
+5. **Export CSV…** saves everything. Right-click a row to copy the URL defanged or open VirusTotal.
 
-Optional: **Update feeds** downloads the OpenPhish and URLhaus blocklists into `data/feeds/` for exact-URL matching.
+macOS / Linux: run `./run.sh` (needs `python3` with Tkinter; best-effort, developed and tested on Windows).
+
+### Safe by default: passive mode
+
+On start the app does **not** contact the URLs you paste ("Contact URLs" is unticked). It judges the address, blocklists, domain age and (optionally) VirusTotal only. Reasons:
+- Phishing links often contain a **per-victim token**; opening one tells the attacker that you clicked.
+- Contacting a hostile site reveals your IP address to it.
+
+Tick **Contact URLs** when you want page-content checks (login forms, scam wording, hidden iframes ...), preferably for links that are not tied to you (for example from a public feed), or from an isolated network.
+
+### Optional extras
+
+- **Update feeds** downloads the OpenPhish and URLhaus blocklists into `data/feeds/` for exact-URL matching. URLhaus may require a free abuse.ch Auth-Key: if the status bar says so, set it in the `ABUSECH_AUTH_KEY` environment variable.
+- **VirusTotal**: each person needs their own API key (free at virustotal.com, 4 lookups/min). Paste it into the key box; it is never saved. Do not share a key through chat or the zip.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| Window flashes and closes / "Python was not found" | Install Python 3.10+ from python.org with tcl/tk (the Microsoft Store shortcut is not enough) |
+| "page could not be fetched" on every URL | Your network probably forces a **web proxy**, which this app does not use for page fetches. Stay in passive mode, or run from a network with direct internet access |
+| "TLS: issuer not in this PC's trust store" | Usually a corporate TLS-inspection proxy or an incomplete local certificate store. Harmless, tiny score weight |
+| Update feeds fails | Check network/proxy, or the abuse.ch key note above. Detection still works without feeds, just with fewer signals |
+| Everything says "domain does not resolve" | No internet / DNS blocked |
+
+This is a **triage aid, not a verdict**: unknown or brand-new attack pages can look clean, and some legitimate sites get flagged. Report suspicious findings to your security team rather than relying on this tool alone.
 
 ## Why it is fast
 
@@ -48,7 +75,7 @@ Tick **VirusTotal IOC lookup** and enter an API key (or set the `VT_API_KEY` env
   - Responses marked as downloads/attachments, or whose URL ends in a file extension (`.exe`, `.zip`, `.js`, `.iso`, ...), are never read.
   - Text-labelled responses are checked after only 16 bytes; if they start like an EXE, ZIP, PDF, ELF, script etc., the connection is dropped (flagged as *disguised binary*).
   - Page text is capped at 400 KB, decoded as plain text, scanned with regexes, never rendered, and discarded.
-- **Passive mode:** untick *Contact URLs* and the app never connects to the target at all (URL structure, feeds, RDAP and VirusTotal only).
+- **Passive mode (the default):** with *Contact URLs* unticked the app never connects to the target at all (URL structure, feeds, RDAP and VirusTotal only).
 - Hosts resolving to private/internal addresses are not fetched; redirects are re-checked at every hop and the connection is pinned to the checked IP.
 - Privacy: domain-age lookups send the registrable domain to `rdap.org`; VirusTotal lookups send the URL/hash to VirusTotal. Untick either to avoid that.
 - Fetching a hostile site still reveals your IP to it. For serious triage use passive mode or an isolated network.
